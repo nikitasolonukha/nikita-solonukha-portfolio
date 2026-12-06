@@ -31,7 +31,7 @@ await copyTree(path.join(root, 'portfolio'), path.join(output, 'portfolio'));
 const textExtensions = new Set(['.html', '.css', '.js', '.json']);
 const oldOrigin = 'https://nikitasolonukha.github.io/nikita-solonukha-portfolio';
 const vercelOrigin = 'https://nikita-solonukha-portfolio.vercel.app';
-const assetVersion = '20261020-phone-frame3';
+const assetVersion = '20261206-about-experience';
 const versionedAssets = /\b(styles\.css|editorial\.css|motion\.css|app\.js|motion\.js|public-final\.css)(?:\?v=[^"'#\s<>]*)?/g;
 const referencedProjects = new Set();
 const scan = async directory => {
