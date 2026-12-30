@@ -45,12 +45,10 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_DIR: ${{ secrets.FTP_DIR || 'public_html' }}
         run: |
-          # Медиа сравниваются по размеру (сборка каждый раз даёт новые даты файлов), остальное заливается целиком.
           sudo apt-get install -y -qq lftp >/dev/null
           lftp -u "$FTP_USER","$FTP_PASSWORD" "$FTP_HOST" -e "
-            set ftp:ssl-allow yes; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 30;
-            mirror --reverse --ignore-time --parallel=4 --verbose=1 --include-glob '*.mp4' --include-glob '*.webm' --include-glob '*.png' --include-glob '*.jpg' --include-glob '*.jpeg' --include-glob '*.webp' --include-glob '*.woff2' --include-glob '*.ico' dist/ $FTP_DIR/;
-            mirror --reverse --delete --parallel=4 --verbose=1 --exclude-glob '*.mp4' --exclude-glob '*.webm' --exclude-glob '*.png' --exclude-glob '*.jpg' --exclude-glob '*.jpeg' --exclude-glob '*.webp' --exclude-glob '*.woff2' --exclude-glob '*.ico' dist/ $FTP_DIR/;
+            set ftp:ssl-allow yes; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 30; set mirror:set-permissions off;
+            mirror --reverse --delete --parallel=4 --verbose=1 dist/ $FTP_DIR/;
             quit"
 
       - name: Upload over SSH
