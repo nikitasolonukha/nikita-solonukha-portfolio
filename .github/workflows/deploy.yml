@@ -1,0 +1,49 @@
+# Выкладка сайта на свой сервер при push в main.
+# Пока не заданы секреты репозитория DEPLOY_HOST и DEPLOY_SSH_KEY, шаг выкладки пропускается
+# (сборка всё равно проверяется). Настройка — deploy/README.md.
+name: Deploy to server
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build
+        run: node scripts/build-vercel.mjs
+        env:
+          REQUIRE_REQUISITES: ${{ env.DEPLOY_HOST != '' && '1' || '' }}
+
+      - name: Upload to server
+        if: env.DEPLOY_HOST != ''
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          if [ -n "$KNOWN_HOSTS" ]; then printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts; else ssh-keyscan -H "$DEPLOY_HOST" > ~/.ssh/known_hosts; fi
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" dist/ "deploy@$DEPLOY_HOST:/var/www/solonflowai/current/"
+
+      - name: Check site
+        if: env.DEPLOY_HOST != ''
+        run: |
+          for path in / /work /about /uslugi /privacy /case-ppbot /sitemap.xml /robots.txt; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://solonflowai.ru$path")
+            echo "$path $code"; [ "$code" = 200 ] || exit 1
+          done

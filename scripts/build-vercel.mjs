@@ -1,12 +1,17 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadConfig, checkRequisites, applyExtras } from './site-extras.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const output = path.resolve(root, 'dist');
 if (output !== path.join(root, 'dist') || !output.startsWith(root + path.sep)) {
   throw new Error('Unsafe output path');
 }
+
+const config = loadConfig(root);
+// Прод без реквизитов не собираем: политика конфиденциальности была бы неполной.
+checkRequisites(config, process.env.VERCEL_ENV === 'production' || process.env.REQUIRE_REQUISITES === '1');
 
 await fs.rm(output, { recursive: true, force: true });
 await fs.mkdir(output, { recursive: true });
@@ -35,7 +40,7 @@ const textExtensions = new Set(['.html', '.css', '.js', '.json', '.xml', '.txt']
 const oldOrigin = 'https://nikitasolonukha.github.io/nikita-solonukha-portfolio';
 const vercelOrigin = 'https://nikita-solonukha-portfolio.vercel.app';
 const siteOrigin = 'https://solonflowai.ru';
-const assetVersion = '20261230-clean-urls';
+const assetVersion = '20261230-services';
 const versionedAssets = /\b(styles\.css|editorial\.css|motion\.css|app\.js|motion\.js|public-final\.css)(?:\?v=[^"'#\s<>]*)?/g;
 const referencedProjects = new Set();
 
@@ -81,6 +86,9 @@ const scan = async directory => {
     if (entry.name.endsWith('.json') && filename !== path.join(output, 'portfolio', 'data.json')) continue;
     const original = await fs.readFile(filename, 'utf8');
     let source = original.replaceAll(oldOrigin, siteOrigin).replaceAll(vercelOrigin, siteOrigin);
+    if (ownsLinks(filename) && filename.endsWith('.html')) {
+      source = applyExtras(source, path.relative(output, filename).split(path.sep).join('/'), config);
+    }
     if (ownsLinks(filename)) source = cleanLinks(source, filename);
     if (filename.endsWith('.html')) {
       source = source.replace(versionedAssets, (_, asset) => `${asset}?v=${assetVersion}`);
