@@ -2,6 +2,30 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "node scripts/build-vercel.mjs",
   "outputDirectory": "dist",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/site",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/site/index.html",
+      "destination": "/",
+      "statusCode": 301
+    },
+    {
+      "source": "/site/:name.html",
+      "destination": "/:name",
+      "statusCode": 301
+    },
+    {
+      "source": "/site/:path*",
+      "destination": "/:path*",
+      "statusCode": 301
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)\\.(mp4|webm)",
@@ -47,19 +71,6 @@
           "value": "public, max-age=86400"
         }
       ]
-    }
-  ],
-  "redirects": [
-    {
-      "source": "/",
-      "destination": "/site/",
-      "permanent": false
-    }
-  ],
-  "rewrites": [
-    {
-      "source": "/favicon.ico",
-      "destination": "/site/favicon.ico"
     }
   ]
 }
