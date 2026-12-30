@@ -27,10 +27,13 @@ await fs.copyFile(path.join(root, 'site', '404.html'), path.join(output, '404.ht
 await copyTree(path.join(root, 'site'), path.join(output, 'site'), new Set(['qa']));
 await copyTree(path.join(root, 'review'), path.join(output, 'review'));
 await copyTree(path.join(root, 'portfolio'), path.join(output, 'portfolio'));
+await fs.copyFile(path.join(root, 'robots.txt'), path.join(output, 'robots.txt'));
+await fs.copyFile(path.join(root, 'sitemap.xml'), path.join(output, 'sitemap.xml'));
 
-const textExtensions = new Set(['.html', '.css', '.js', '.json']);
+const textExtensions = new Set(['.html', '.css', '.js', '.json', '.xml', '.txt']);
 const oldOrigin = 'https://nikitasolonukha.github.io/nikita-solonukha-portfolio';
 const vercelOrigin = 'https://nikita-solonukha-portfolio.vercel.app';
+const siteOrigin = 'https://solonflowai.ru';
 const assetVersion = '20261206-about-experience';
 const versionedAssets = /\b(styles\.css|editorial\.css|motion\.css|app\.js|motion\.js|public-final\.css)(?:\?v=[^"'#\s<>]*)?/g;
 const referencedProjects = new Set();
@@ -41,7 +44,7 @@ const scan = async directory => {
     if (!entry.isFile() || !textExtensions.has(path.extname(entry.name).toLowerCase())) continue;
     if (entry.name.endsWith('.json') && filename !== path.join(output, 'portfolio', 'data.json')) continue;
     const original = await fs.readFile(filename, 'utf8');
-    let source = original.replaceAll(oldOrigin, vercelOrigin);
+    let source = original.replaceAll(oldOrigin, siteOrigin).replaceAll(vercelOrigin, siteOrigin);
     if (filename.endsWith('.html')) {
       source = source.replace(versionedAssets, (_, asset) => `${asset}?v=${assetVersion}`);
     }
@@ -62,6 +65,10 @@ for (const relative of referencedProjects) {
   const to = path.join(output, relative);
   try {
     const stat = await fs.stat(from);
+    if (stat.isDirectory()) {
+      await copyTree(from, to);
+      continue;
+    }
     if (!stat.isFile()) continue;
     await fs.mkdir(path.dirname(to), { recursive: true });
     await fs.copyFile(from, to);
