@@ -1,0 +1,45 @@
+# Проверка живого сайта с серверов GitHub: страницы, редиректы, заголовки.
+# Запуск: Actions → Check site → Run workflow (адрес по умолчанию — переменная SITE_URL).
+name: Check site
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Адрес сайта (пусто — переменная SITE_URL)"
+        required: false
+  push:
+    paths: [".github/workflows/check-site.yml"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: ${{ inputs.url || vars.SITE_URL || 'https://solonflowai.ru' }}
+    steps:
+      - name: Pages
+        run: |
+          fail=0
+          for p in / /work /about /uslugi /privacy /razrabotka-telegram-botov /ai-avtomatizaciya /razrabotka-saitov /integraciya-crm /case-ppbot /review/lexlegal /sitemap.xml /robots.txt; do
+            c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$SITE_URL$p"); echo "$c $p"; [ "$c" = 200 ] || fail=1
+          done
+          c=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/nope-404"); echo "$c /nope-404 (ждём 404)"; [ "$c" = 404 ] || fail=1
+          exit $fail
+      - name: Redirects
+        run: |
+          fail=0
+          check() { r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 30 "$SITE_URL$1"); echo "$1 → $r"; case "$r" in "301 "*"$2") ;; *) fail=1;; esac; }
+          check /work.html /work
+          check /index.html /
+          check /about/ /about
+          check /site/ /
+          check /site/work.html /work
+          check /site/case-ppbot.html /case-ppbot
+          exit $fail
+      - name: Headers
+        run: |
+          curl -sI "$SITE_URL/editorial.css" | grep -iE "^(cache-control|content-type|x-content-type-options)" || true
+          curl -s -o /dev/null -w 'html gzip: %{size_download} bytes\n' -H 'Accept-Encoding: gzip' "$SITE_URL/"
+          c=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/.htaccess"); echo "$c /.htaccess (ждём 403)"
+          curl -s "$SITE_URL/" | grep -o 'ИП Солонуха[^<]*' | head -1
+          curl -s "$SITE_URL/" | grep -c '116437532' | sed 's/^/metrika id found: /'
