@@ -1,0 +1,69 @@
+# .htaccess для виртуального хостинга (Apache 2.2+). При выкладке копируется в корень сайта как .htaccess.
+# Повторяет правила vercel.json: чистые адреса без .html, 301 со старых /site/..., кэш и заголовки.
+
+AddDefaultCharset utf-8
+DirectoryIndex index.html
+Options -Indexes -MultiViews
+ErrorDocument 404 /404.html
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteBase /
+
+# www → без www, http → https (только на боевом домене, чтобы не мешать тестовому адресу)
+RewriteCond %{HTTP_HOST} ^www\.solonflowai\.ru$ [NC]
+RewriteRule ^ https://solonflowai.ru%{REQUEST_URI} [R=301,L]
+RewriteCond %{HTTP_HOST} ^solonflowai\.ru$ [NC]
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteCond %{ENV:HTTPS} !=on
+RewriteRule ^ https://solonflowai.ru%{REQUEST_URI} [R=301,L]
+
+# Старые адреса /site/... → новые
+RewriteRule ^site/?$ / [R=301,L]
+RewriteRule ^site/index\.html$ / [R=301,L]
+RewriteRule ^site/(.+)\.html$ /$1 [R=301,L]
+RewriteRule ^site/(.*)$ /$1 [R=301,L]
+
+# Прямые запросы к .html → чистый адрес
+RewriteCond %{THE_REQUEST} \s/+(.*/)?index\.html[\s?] [NC]
+RewriteRule ^ /%1 [R=301,L]
+RewriteCond %{THE_REQUEST} \s/+([^?\s]+)\.html[\s?] [NC]
+RewriteRule ^ /%1 [R=301,L]
+
+# Без завершающего слэша у страниц (у папок слэш остаётся)
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.+)/$ /$1 [R=301,L]
+
+# Чистый адрес → файл .html
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.html -f
+RewriteRule ^(.+)$ $1.html [L]
+</IfModule>
+
+# Кэш (как в vercel.json)
+<IfModule mod_headers.c>
+<FilesMatch "\.(mp4|webm|png|jpe?g|webp|svg|woff2|ico)$">
+Header set Cache-Control "public, max-age=86400"
+</FilesMatch>
+<FilesMatch "\.(css|js)$">
+Header set Cache-Control "public, max-age=3600, stale-while-revalidate=86400"
+</FilesMatch>
+<FilesMatch "^data\.json$">
+Header set Cache-Control "public, max-age=600"
+</FilesMatch>
+Header always set X-Content-Type-Options "nosniff"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set X-Frame-Options "SAMEORIGIN"
+</IfModule>
+
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml text/xml application/xml text/plain
+</IfModule>
+
+# Служебные файлы не отдаём
+<FilesMatch "^\.">
+Order allow,deny
+Deny from all
+</FilesMatch>

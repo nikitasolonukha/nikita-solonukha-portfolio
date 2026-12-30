@@ -1,4 +1,18 @@
-# Переезд solonflowai.ru на свой сервер
+# Переезд solonflowai.ru на хостинг в России
+
+# Вариант А: виртуальный хостинг (SpaceWeb и подобные) — по FTP
+
+1. В панели хостинга узнать данные FTP: сервер (например `vh404.spaceweb.ru`), логин, пароль, папку сайта (обычно `public_html`).
+2. GitHub → репозиторий → Settings → Secrets and variables → Actions → **Secrets**:
+   `FTP_HOST`, `FTP_USER`, `FTP_PASSWORD`, при необходимости `FTP_DIR`.
+3. Там же во вкладке **Variables**: `SITE_URL` — адрес для проверки после выкладки
+   (на время теста — технический адрес хостинга, после переключения домена — `https://solonflowai.ru`).
+4. Push в `main` собирает сайт, кладёт `deploy/htaccess` как `.htaccess` (чистые адреса, редиректы, кэш) и заливает по FTP.
+5. В панели хостинга привязать домен solonflowai.ru и www к сайту, включить бесплатный SSL (Let's Encrypt).
+6. На Beget поменять A-записи `@` и `www` на IP хостинга (TXT-записи Яндекса и Google не трогать).
+
+# Вариант Б: свой VPS — по SSH
+
 
 Сайт статический: сборка `node scripts/build-vercel.mjs` кладёт готовые файлы в `dist/`, сервер их просто отдаёт.
 
@@ -31,6 +45,7 @@ GitHub → репозиторий → Settings → Secrets and variables → Act
 | `DEPLOY_HOST` | IP сервера |
 | `DEPLOY_SSH_KEY` | содержимое `~/.ssh/solonflowai_deploy` (приватный ключ) |
 | `DEPLOY_KNOWN_HOSTS` | вывод `ssh-keyscan -H IP` (необязательно, но надёжнее) |
+| `DEPLOY_USER`, `DEPLOY_DIR` | если не `deploy` и не `/var/www/solonflowai/current` |
 
 После этого каждый push в `main` собирает сайт и выкладывает его на сервер (`.github/workflows/deploy.yml`), затем проверяет, что главные страницы отвечают 200.
 

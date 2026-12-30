@@ -1,11 +1,14 @@
-# Выкладка сайта на свой сервер при push в main.
-# Пока не заданы секреты репозитория DEPLOY_HOST и DEPLOY_SSH_KEY, шаг выкладки пропускается
-# (сборка всё равно проверяется). Настройка — deploy/README.md.
-name: Deploy to server
+# Выкладка сайта на хостинг при push в main (или вручную: Actions → Deploy to hosting → Run workflow).
+# Способ выбирается по секретам репозитория:
+#   FTP (виртуальный хостинг): FTP_HOST, FTP_USER, FTP_PASSWORD, по желанию FTP_DIR (по умолчанию public_html)
+#   SSH (VPS или хостинг с SSH): DEPLOY_HOST, DEPLOY_SSH_KEY, по желанию DEPLOY_USER, DEPLOY_DIR, DEPLOY_KNOWN_HOSTS
+# Если секретов нет, сайт только собирается. Адрес для проверки после выкладки — переменная SITE_URL
+# (Settings → Variables), по умолчанию https://solonflowai.ru. Подробно — deploy/README.md.
+name: Deploy to hosting
 
 on:
   push:
-    branches: [main]
+    branches: [main, chore/cleanup-seo-base]
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +19,9 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
+      FTP_HOST: ${{ secrets.FTP_HOST }}
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://solonflowai.ru' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,23 +32,44 @@ jobs:
       - name: Build
         run: node scripts/build-vercel.mjs
         env:
-          REQUIRE_REQUISITES: ${{ env.DEPLOY_HOST != '' && '1' || '' }}
+          REQUIRE_REQUISITES: "1"
 
-      - name: Upload to server
-        if: env.DEPLOY_HOST != ''
+      - name: Add .htaccess
+        run: cp deploy/htaccess dist/.htaccess
+
+      - name: Upload over FTP
+        if: env.FTP_HOST != ''
+        env:
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_DIR || 'public_html' }}
+        run: |
+          sudo apt-get install -y -qq lftp >/dev/null
+          lftp -u "$FTP_USER","$FTP_PASSWORD" "$FTP_HOST" -e "
+            set ftp:ssl-allow yes; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 30;
+            mirror --reverse --delete --only-newer --parallel=4 --verbose=1 dist/ $FTP_DIR/;
+            quit"
+
+      - name: Upload over SSH
+        if: env.FTP_HOST == '' && env.DEPLOY_HOST != ''
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'deploy' }}
+          DEPLOY_DIR: ${{ secrets.DEPLOY_DIR || '/var/www/solonflowai/current' }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           if [ -n "$KNOWN_HOSTS" ]; then printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts; else ssh-keyscan -H "$DEPLOY_HOST" > ~/.ssh/known_hosts; fi
-          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" dist/ "deploy@$DEPLOY_HOST:/var/www/solonflowai/current/"
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" dist/ "$DEPLOY_USER@$DEPLOY_HOST:$DEPLOY_DIR/"
 
       - name: Check site
-        if: env.DEPLOY_HOST != ''
+        if: env.FTP_HOST != '' || env.DEPLOY_HOST != ''
         run: |
+          fail=0
           for path in / /work /about /uslugi /privacy /case-ppbot /sitemap.xml /robots.txt; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' "https://solonflowai.ru$path")
-            echo "$path $code"; [ "$code" = 200 ] || exit 1
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL$path")
+            echo "$path $code"; [ "$code" = 200 ] || fail=1
           done
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$SITE_URL/site/about.html"); echo "/site/about.html $code (ждём 301)"; [ "$code" = 301 ] || fail=1
+          exit $fail
