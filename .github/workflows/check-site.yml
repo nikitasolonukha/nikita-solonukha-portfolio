@@ -28,13 +28,23 @@ jobs:
       - name: Redirects
         run: |
           fail=0
-          check() { r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 30 "$SITE_URL$1"); echo "$1 → $r"; case "$r" in "301 "*"$2") ;; *) fail=1;; esac; }
+          # На https-адресе редирект должен сразу вести на https, без промежуточного http
+          want="${SITE_URL%%://*}://${SITE_URL#*://}"
+          check() { r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 30 "$SITE_URL$1"); echo "$1 → $r"; case "$r" in "301 $want$2") ;; *) fail=1;; esac; }
           check /work.html /work
           check /index.html /
           check /about/ /about
           check /site/ /
           check /site/work.html /work
           check /site/case-ppbot.html /case-ppbot
+          if [ "$SITE_URL" = "https://solonflowai.ru" ]; then
+            for u in http://solonflowai.ru/about https://www.solonflowai.ru/about http://www.solonflowai.ru/about; do
+              r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 30 "$u"); echo "$u → $r"
+              [ "$r" = "301 https://solonflowai.ru/about" ] || fail=1
+            done
+            curl -sI https://solonflowai.ru/ | grep -i '^strict-transport' || echo "HSTS: нет заголовка"
+            echo | openssl s_client -connect solonflowai.ru:443 -servername solonflowai.ru 2>/dev/null | openssl x509 -noout -issuer -enddate
+          fi
           exit $fail
       - name: Headers
         run: |
